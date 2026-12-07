@@ -44,6 +44,11 @@ logs/
 results/
 example/
 
+# Large dataset archive and generated OnHW inspection output
+# Download or recreate these locally rather than storing them in Git.
+onhw-chars_2021-06-30.zip
+onhw_output/
+
 # Intermediate and obsolete sweep runs
 analysis/*
 !analysis/two_tier_noise_precision_full_w2v4/
