@@ -1,156 +1,372 @@
+# Predictive Coding Networks
 
-# Implementation of a One-Layer Predictive Coding (PC) Network under the Free Energy Principle (FEP)
-This is a Python/Pytorch package, where the neuronal message-passing in a one-layer Predictive Coding (PC) network has
-implemented using Python and Pytorch running on CPU.
----
-<h3 style="text-align: center;">Hidden State Inference using a One-Layer Predictive Coding Network</h3>
+This repository extends a one-layer predictive-coding implementation under
+the Free Energy Principle with a two-tier Lotka-Volterra/latent-oscillator
+experiment, reproducible noise and precision sweeps, and OnHW sensor-dataset
+utilities.
 
-<table>
-  <tr>
-    <td style="text-align: center;">
-      <img src="example/x.png" width="400" alt="Hidden state x" />
-      <figcaption>Hidden state x</figcaption>
-    </td>
-    <td style="text-align: center;">
-      <img src="example/xhat.png" width="400" alt="Inferred state xhat" />
-      <figcaption>Inferred state xhat</figcaption>
-    </td>
-    <td style="text-align: center;">
-      <img src="example/fa.png" width="300" alt="Evolution of Free Action during inference" />
-      <figcaption>Evolution of Free Action during inference</figcaption>
-    </td>
-  </tr>
-</table>
+The original reference implementation is:
 
+- <https://github.com/MLDawn/PC-network-NeurIPs-2024>
+- Bazargani et al., "Brain in the Dark: Design Principles for Neuromimetic
+  Inference under the Free Energy Principle"
 
----
-# Installing required packages
-Go to the directory of your choice where you would like to clone the repository:
-```commandline
-cd MY_DIRECTORY
+For a detailed project handoff, including current limitations and the
+recommended continuation sequence, see [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md).
+
+## Project status
+
+Implemented:
+
+- reproduction of the original one-layer Free Energy Principle network;
+- fast prey/predator Lotka-Volterra generative process;
+- slow latent harmonic-oscillator tier;
+- joint two-tier belief updates;
+- fixed-step Euler belief integration;
+- independent prey/predator observation-noise sweeps;
+- shared precision-multiplier sweeps;
+- mean and channel MSE/RMSE, correlation-distance, variability, and failure
+  aggregation;
+- OnHW variable-length sensor-recording loader and statistics utilities.
+
+Not yet implemented:
+
+- a complete active cross-tier bridge term;
+- direct latent `u`/`v` validation in the sweep metrics;
+- the pen/IMU forward sensor model;
+- stroke-level predictive-coding inference;
+- character or word recognition.
+
+The active two-tier implementation uses direct latent-to-flow coupling:
+`u` is passed directly into the prey growth rate. The separate
+`functions/compute_e_bridge.py` bridge error is currently not included in
+`functions/gradient.py`.
+
+## Repository layout
+
+```text
+PC-network-NeurIPs-2024/
+├── README.md
+├── PROJECT_SUMMARY.md
+├── requirements.txt
+├── parameters.yaml
+├── main.py
+├── main_week2.py
+├── run_noise_precision_sweep.py
+├── plot_noise_precision_heatmap.py
+├── OnHW_loader.py
+├── onhw_stats.py
+├── _inspect.py
+├── functions/
+├── data_utils/
+├── analysis/
+├── onhw_output/
+└── onhw-chars_2021-06-30.zip
 ```
-Then clone the repository on your machine:
-```commandline
-git clone https://github.com/MLDawn/PC-network-NeurIPs-2024.git
+
+## Installation
+
+The original repository documentation specifies Python 3.11.5.
+
+```bash
+git clone https://github.com/csndl-iitd/pda-pc-imu-drone.git
+cd pda-pc-imu-drone/PC-network-NeurIPs-2024
+
+conda create -n pc-network python=3.11.5
+conda activate pc-network
+pip install -r requirements.txt
 ```
-Go inside the cloned repository:
 
-```commandline
-cd PC-network-NeurIPs-2024/
+Run the scripts from the `PC-network-NeurIPs-2024` directory. The scripts use
+relative paths such as `parameters.yaml`, `functions/`, `analysis/`, and
+`onhw_output/`.
+
+## Original one-layer model
+
+`main.py` reads `parameters.yaml`, generates a hidden-state trajectory,
+creates noisy observations, updates the generalized-coordinate belief state,
+accumulates Free Action, and writes the inferred states and plots.
+
+```bash
+python main.py
 ```
-Create a conda environment with your name of choice, **_ENVIRONMENT_NAME_**, with Python version 3.11.5:
-```commandline
-conda create -n ENVIRONMENT_NAME python == 3.11.5 
+
+The original configuration has options for:
+
+- pullback, trigonometric, true Lotka-Volterra, mismatched Lotka-Volterra,
+  linear, and pure-decay dynamics;
+- identity or custom likelihood functions;
+- white or coloured observation noise;
+- generalized-coordinate state and observation dimensions;
+- simulation time step and total time;
+- inference learning rate and number of steps.
+
+The most relevant configuration sections are `optimizer`, `gp`, and `gm` in
+`parameters.yaml`.
+
+To run the trigonometric model instead of the pullback model, change:
+
+```yaml
+gm:
+  dynamics: 'trigonometric'
 ```
-Activate the created environment:
-```commandline
-conda activate ENVIRONMENT_NAME
+
+## Two-tier Lotka-Volterra model
+
+`main_week2.py` runs the fast prey/predator and slow latent-oscillator model.
+
+```bash
+python main_week2.py
 ```
-Using the provided _**requirements.txt**_ file, install all the necessary packages (This will take a while):
-```commandline
-pip install -r requirements.txt 
+
+The level-1 state is:
+
+\[
+(x_1,x_2)=(\text{prey},\text{predator})
+\]
+
+The level-2 state is the latent oscillator:
+
+\[
+(u,v)
+\]
+
+The prey growth rate is modulated by level 2:
+
+\[
+\alpha(t)=\alpha_0+A u(t)
+\]
+
+The model output includes comparisons of:
+
+- inferred and true prey;
+- inferred and true predator;
+- inferred and true prey growth-rate belief;
+- inferred and true latent `u`.
+
+Only prey and predator are observed. The model does not currently score latent
+`u` or `v` explicitly in the sweep metrics.
+
+The two-tier settings are hardcoded in `main_week2.py` in the present
+prototype. Some matching values also appear under `two_tier` in
+`parameters.yaml`; configuration loading for this model remains future work.
+
+## Noise and precision sweeps
+
+`run_noise_precision_sweep.py` runs the two-tier model in isolated temporary
+directories for every selected combination of:
+
+- prey observation-noise sigma;
+- predator observation-noise sigma;
+- shared precision multiplier.
+
+The default configuration is available under `two_tier.sweep` in
+`parameters.yaml`.
+
+### Detailed independent-channel sweep
+
+The latest complete reported sweep grid is
+`analysis/two_tier_noise_precision_full_w2v4/`.
+
+```bash
+python run_noise_precision_sweep.py \
+  --noise-x1-values 0.1 0.2 0.5 \
+  --noise-x2-values 0.1 0.2 0.5 \
+  --precision-values 1.0 1.5 2.0 3.5 \
+  --repeats 3 \
+  --output-dir analysis/two_tier_noise_precision_full_w2v4
 ```
----
-# Running the code
-1 - Open the **_parameters.yaml_** file and set your configuration for the PC network.
-  - **NOTE**: The current configuration in the _.yaml_ file will reproduce the results for generative model M1 from our paper which has a _'pullback'_ attractor as the flow of state dynamics.
-  - **NOTE**: If you would like to reproduce the results for generative model M2, simply set the value of _dynamics_ to _'trigonometric'_ in the _.yaml_ file.
 
-2 - Open the project in an IDE (e.g., Pycharm).
+This uses seeds `42`, `43`, and `44`.
 
-3 - Assign **_ENVIRONMENT_NAME_** as the Python interpreter to this project in your IDE.
+### Equal-noise shorthand
 
-4 - Run **_main.py_**.
+To apply the same noise sigma to both observed channels:
 
-Now the state inference cycle for the _Lotka-Volterra_ generative process begins. You should see the following where
-Given each observation, _y_i_, the accumulated free action up to that point as well as the Variational Free Energy at that
-time are computed and printed.
+```bash
+python run_noise_precision_sweep.py \
+  --noise-values 0.1 0.2 0.4 0.8 \
+  --precision-values 0.25 0.5 1.0 2.0 4.0 \
+  --repeats 3 \
+  --output-dir analysis/two_tier_noise_precision
+```
 
----
+### Smoke test
 
-# The outputs of the code
-After the entire cycle of inference has finished, the results are stored under ./results in a subdirectory whose name has this format (kx,ky,gp_name,f_name,g_name,fa,mse):
+```bash
+python run_noise_precision_sweep.py \
+  --noise-values 0.1 0.2 \
+  --precision-values 1.0 2.0 \
+  --repeats 1 \
+  --max-observations 50 \
+  --output-dir analysis/two_tier_smoke
+```
 
-- _**gp_name**_: The name of the Generative Process (e.g., '_lotka_' which is short for Lotka-Volterra).
+### Time-varying noise experiment
 
+```bash
+python run_noise_precision_sweep.py \
+  --noise-values 0.1 0.2 0.4 \
+  --precision-values 0.5 1.0 2.0 \
+  --repeats 3 \
+  --time-varying-noise \
+  --output-dir analysis/two_tier_time_varying_noise
+```
 
-- _**f_name**_: The name of the dynamics flow (e.g., '_pullback_' or '_trigonametric_').
+This modulates each observation-noise sigma sinusoidally from `0.5x` to
+`1.5x` over one recording.
 
+## Sweep metrics and outputs
 
-- _**g_name**_: The name of the observation flow (e.g., _'identity'_).
+The primary metric is mean prey/predator state MSE:
 
+\[
+\mathrm{MSE}_{\text{state}}
+=\frac{1}{2}
+\left(
+\mathrm{MSE}_{x_1}+\mathrm{MSE}_{x_2}
+\right)
+\]
 
-- _**fa**_: The accumulated value of the free action after the entire inference cycle, which is used for Bayesian model selection.
+Additional outputs include:
 
+- prey MSE and RMSE;
+- predator MSE and RMSE;
+- prey/predator correlation distance;
+- mean correlation distance;
+- sample standard deviation across seeds;
+- failed and non-finite trial counts.
 
-- _**mse**_: The mean squared error, after the entire inference cycle.
+The sweep writes:
 
+- `trial_results.csv`: one row per trial;
+- `channel_aggregated_results.csv`: per-channel and state aggregates;
+- `aggregated_results.csv`: equal-noise-grid compatibility results;
+- `baseline.json`: baseline trials and mean;
+- `metadata.json`: run parameters and metric definitions.
 
-As an example:
-> >(2, 1, lotka, pullback, identity, 423.21, 0.52)
+Each failed or non-finite trial is recorded rather than silently discarded.
 
+## Heatmap generation
 
-Below, we describe what each of the **_.pdf_** plots means:
+Generate plots after a sweep:
 
----
-- **_y.pdf_**: The noisy observations/sensations, generated by adding either a white or color noise to **_x_** (The type of noise depends on your configuration set in the **_parameters.yaml_** file)
+```bash
+python plot_noise_precision_heatmap.py \
+  --input-csv analysis/two_tier_noise_precision_full_w2v4/aggregated_results.csv \
+  --metadata analysis/two_tier_noise_precision_full_w2v4/metadata.json \
+  --output-dir analysis/two_tier_noise_precision_full_w2v4
+```
 
+Generated plots include:
 
-- **_y[0].pdf_**: The actual sensations vs. predicted sensations by the PC model for along the first dimension of **_y_**
+- baseline-relative MSE heatmap;
+- MSE variability heatmap;
+- correlation-distance heatmap;
+- correlation-distance variability heatmap.
 
+Matrix CSV files are also generated for all plotted quantities.
 
-- **_y[1].pdf_**: The actual sensations vs. predicted sensations by the PC model for along the first dimension of **_y_**
+## Reported two-tier results
 
-**NOTE**: If you create your own generative process, which happens to have **_N_** dimensions, then you will have **_N_**
-number of plots in the output as **_y[i].pdf_**, that shows the actual sensations vs. predicted sensations by the PC model for along the _i-th_ dimension of **_y_**.
+The latest complete three-seed sweep used:
 
----
-- **_x.pdf_**: The **_true_** hidden state, that is in fact the solution trajectories to the differential equations in the generative process.
+- prey noise: `0.1`, `0.2`, `0.5`;
+- predator noise: `0.1`, `0.2`, `0.5`;
+- precision multiplier: `1.0`, `1.5`, `2.0`, `3.5`;
+- seeds: `42`, `43`, `44`.
 
+At baseline noise `0.2/0.2` and precision `1.0`:
 
-- **_xhat.pdf_**: The estimated/inferred **position** of the hidden states by the PC model.
+- mean state MSE: `0.107415`;
+- sample standard deviation: `0.002232`;
+- mean correlation distance: `0.020724`;
+- prey MSE: `0.153200`;
+- predator MSE: `0.061631`.
 
+The best tested cell was noise `0.1/0.1` and precision `3.5`:
 
-- **_x-xhat.pdf_**: The difference between **_x_** and **_xhat_**.
+- mean state MSE: `0.018231`;
+- improvement from baseline: `83.03%`;
+- mean correlation distance: `0.004104`;
+- prey RMSE: `0.144203`;
+- predator RMSE: `0.125159`.
 
----
+These results indicate that precision and noise affect observed-state
+estimation, but more seeds and latent-state validation are required before
+treating the best tested precision as a general optimum.
 
-- **_x'.pdf_**: The estimated/inferred **velocity** of the hidden state by the PC model.
+## OnHW dataset utilities
 
+The downloaded `onhw-chars_2021-06-30.zip` can be used directly; it does not
+need to be extracted.
 
-- **_x'hat.pdf_**: The estimated/inferred **velocity** of the hidden states by the PC model.
+```bash
+python onhw_stats.py \
+  onhw-chars_2021-06-30.zip \
+  --fold onhw2_both_dep_0 \
+  --split train \
+  --samples 4 \
+  --limit 1000
+```
 
+This writes plots and statistics under `onhw_output/`, including:
 
-- **_x'-x'hat.pdf_**: The difference between **_x'_** and **_x'hat_**.
+- a 13-channel time-series plot for each selected sample;
+- `channel_statistics.csv`;
+- `dataset_summary.json`.
 
-**NOTE**: The reason as to why we only have position and velocity of the hidden states in our generative model is due the fact that
-we have set **_kx=2_**, which means position and velocity.
+Omit `--limit` to process the complete selected split.
 
-**NOTE**: If you would like to have higher temporal derivatives, such as:
-acceleration, **_x''_**, or jerk, **_x'''_**, then you should set **_kx=3_** or **_kx=3_** or higher. This will get you 
-into the world of the **_generalised coordinates of motion_**. You are welcome to do so but note that the details of the generalised coordinate
-have not been discussed in our draft and the results of the paper are for the case of **_kx=2_** and **_ky=1_**. 
-If you choose to do this, please note that the **_lambda_value_** parameter
-in **_parameters.yaml_** plays a crucial role in how well a generative model under the generalised coordinates of motion can work. The parameter dictates
-the smoothness of the random fluctuations in the model and in fact can be estimated in a Bayesian sense (left in our future work).
+These utilities are independent of the predictive-coding model and provide
+groundwork for the later pen/IMU application.
 
+## Single-tier output files
 
----
+After `main.py` finishes, results are stored under `results/`. The output
+directory name contains:
 
-- **_fa.pdf_**: The accumulated of the value of **_Free Action (FA)_** along the entire state estimation cycle.
+- generalized-coordinate dimensions;
+- generative-process name;
+- dynamics-flow name;
+- observation-flow name;
+- accumulated Free Action;
+- mean squared error.
 
+An example is:
 
-- **_vfe.pdf_**: The individual values of the **_Variational Free Energy (VFE)_** at any given time through the entire state estimation cycle.
+```text
+(2, 1, lotka, trigonametric, identity, 423.21, 0.52)
+```
 
----
+Generated plots include:
+
+- `y.pdf`: noisy observations;
+- `y[i].pdf`: observed and predicted sensations by channel;
+- `x.pdf`: true hidden position;
+- `xhat.pdf`: inferred hidden position;
+- `x-xhat.pdf`: position error;
+- `x'.pdf`: true hidden velocity;
+- `x'hat.pdf`: inferred hidden velocity;
+- `x'-x'hat.pdf`: velocity error;
+- `fa.pdf`: accumulated Free Action;
+- `vfe.pdf`: Variational Free Energy over inference.
+
+Increasing `kx` introduces higher temporal derivatives in generalized
+coordinates. The original report and results use `kx=2` and `ky=1`.
+
 ## Citation
-If you used this code in your work, please cite our paper.
+
+If you use this repository, cite the original work:
+
 ```bibtex
-@inproceedings{
-    bazargani2024brain,
-    title={Brain in the Dark: Design Principles for Neuromimetic Inference under the Free Energy Principle},
-    author={Mehran Hossein Zadeh Bazargani and Szymon Urbas and Karl Friston},
-    booktitle={The First Workshop on NeuroAI at the 38th Conference on Neural Information Processing Systems (NeurIPS 2024)},
-    year={2024},
-    url={https://openreview.net/forum?id=noN17FcjMB}
+@inproceedings{bazargani2024brain,
+  title={Brain in the Dark: Design Principles for Neuromimetic Inference
+         under the Free Energy Principle},
+  author={Mehran Hossein Zadeh Bazargani and Szymon Urbas and Karl Friston},
+  booktitle={The First Workshop on NeuroAI at the 38th Conference on Neural
+             Information Processing Systems (NeurIPS 2024)},
+  year={2024},
+  url={https://openreview.net/forum?id=noN17FcjMB}
 }
+```

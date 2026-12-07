@@ -37,8 +37,9 @@ def set(config_name="parameters.yaml"):
     #assert schedule[0] >=1 and type(schedule[0]) == int, "The state_estimation_rounds needs to be an integer, equal or greater than 1"
 
     assert type(kx) == int and type(ky) == int and kx - ky == 1, "kx and ky must be integers such that kx=ky+1"
-    assert gp_name in ['lotka'], "The generative process should be: lotka"
-    assert f_name in ['pullback', 'trigonometric'], "The model dynamics type can be either of: pullback, trigonometric"
+    assert gp_name in ['lotka', 'lotka_week2', 'lokta_week2'], "The generative process should be: lotka, lotka_week2 or lokta_week2"
+    assert f_name in ['pullback', 'trigonometric', 'lotka_volterra_true', 'lotka_volterra_mismatched', 'linear_flow', 'pure_decay', 'lv_with_latent_alpha', 'oscillator'] 
+    #"The model dynamics type can be either of: pullback, trigonometric, lotka_volterra_true, lotka_volterra_mismatched, linear_flow, pure_decay, lv_with_latent_alpha, oscillator"
     assert g_name in ['identity'], "The likelihood flow can be either of: identity"
     assert gm_noise_type in ['white',
                           'color'], "The noise type for both observations and multiplicative state noise can be either of: white, color"

@@ -20,7 +20,11 @@ def compute(gen_mu,f, kx, dx):
     # the inputs (like q_theta_mu) during parameter learning
     #jacob_f_eval = torch.autograd.functional.jacobian(lambda x: f(x, q_theta_mu), gen_mu[0], create_graph=True)
 
-    jacob_f_eval = jacobian(f, gen_mu[0])
+    jacob_f_eval = jacobian(
+    f,
+    gen_mu[0],
+    create_graph=True
+)
 
     pred = []
     for i in range(kx):

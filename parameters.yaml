@@ -9,13 +9,14 @@ gp:
   #Name of the Generative Process (GP): 'lotka' which is short for Lotka-Volterra
   name: 'lotka'
   #The time step used for solving the ODEs in GP
-  dt: 0.1
+  dt: 0.05
   # Total time used to solve the ODEs in the GP
   T: 100
 
 gm:
-  #The Flow Function for the State Dynamics Equation, f(): 'pullback' 'trigonometric'
-  dynamics: 'pullback'
+  #The Flow Function for the State Dynamics Equation, f(): 
+  #'pullback' 'trigonometric' 'lotka_volterra_true' 'lotka_volterra_mismatched' 'linear_flow' 'pure_decay'
+  dynamics: 'trigonometric'
   #The Flow Function for the Observation Model, g(): 'identity'
   likelihood: 'identity'
   #Number of Generalised Coordinates (GPs) in x and y
@@ -45,3 +46,34 @@ gm:
     #These two will only take effect of noise_type=color
     gm_color_noise_kernel_size: 51 #should be an odd number
     gm_color_noise_kernel_sigma: 2.0
+
+# Configuration for main_week2.py, the two-tier Lotka-Volterra/oscillator model.
+# These settings are separate from gp/gm because the two-tier model has asymmetric
+# states and does not use the single-tier initialise.set() configuration.
+two_tier:
+  seed: 42
+  dt_sim: 0.02
+  observation_dt: 0.2
+  oscillator_periods: 2
+  alpha0: 0.7
+  beta: 0.5
+  gamma_lv: 0.3
+  alpha_amplitude: 0.01
+  omega: 0.0458
+  observation_noise:
+    mean: 0.0
+    sigma: 0.2
+    type: white
+  latent_oscillator_noise_sigma: 0.1
+  lambda_value: 4.0
+  h_value: 0.0
+  precision_scale: 1.0
+  precision_diagonal:
+    observation: [1.0, 0.10]
+    level1_state: [1.0, 2.0]
+    level2_state: [0.1, 1.0]
+  inference_steps: 50
+  sweep:
+    observation_noise_sigma: [0.1, 0.2, 0.4, 0.8]
+    shared_precision_scale: [0.25, 0.5, 1.0, 2.0, 4.0]
+    repeats: 3

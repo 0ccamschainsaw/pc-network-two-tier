@@ -1,4 +1,7 @@
 import os
+import shutil
+import argparse
+import logging
 import yaml
 from tqdm import tqdm
 from datetime import datetime
@@ -25,6 +28,45 @@ from functions import (seed,add_noise,compute_D, compute_autocov, compute_vfe, g
                        update_gen_y, compute_e_x,compute_e_y, plot_sensation_predictions,
                        plot_vfe, plot_state_estimation, initialise)
 
+
+# ---------------------------------------------------------------------------
+# Logging setup: everything that used to go to print() now goes through the
+# logger below, which writes to BOTH the console and a log file. The log
+# file name/path can be chosen on the command line with --log-file; if it's
+# not given, a timestamped default is used so nothing is ever overwritten.
+# ---------------------------------------------------------------------------
+parser = argparse.ArgumentParser(description="Run the single-tier PC inversion.")
+parser.add_argument(
+    "--log-file",
+    type=str,
+    default=None,
+    help="Path to save the run log to (e.g. logs/run1.log). "
+         "Defaults to logs/run_<timestamp>.log if not provided.",
+)
+args = parser.parse_args()
+
+if args.log_file is None:
+    _default_log_dir = "logs"
+    os.makedirs(_default_log_dir, exist_ok=True)
+    log_file_path = os.path.join(
+        _default_log_dir, "run_%s.log" % datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    )
+else:
+    log_file_path = args.log_file
+    _log_file_dir = os.path.dirname(log_file_path)
+    if _log_file_dir:
+        os.makedirs(_log_file_dir, exist_ok=True)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[
+        logging.FileHandler(log_file_path, mode="w"),
+        logging.StreamHandler(),
+    ],
+)
+logger = logging.getLogger(__name__)
+logger.info("Logging to file: %s", os.path.abspath(log_file_path))
 
 # Seed all sources of randomness to ensure reproducibility
 seed.generate()
@@ -70,10 +112,12 @@ gen_y = torch.stack([torch.zeros(len(y[0])) for _ in range(ky)])
 # Note: gen_pi_y and gen_pi_x express the correlation between random fluctuations along different temporal derivatives
 # For the purpose of this script, since kx=2, ky=1, you can safely ignore their construction. However, if kx>2 and ky>1,
 # Then these will become essential.
+precision_x_scale = 1.0
+precision_y_scale = 1.0
 p_y, p_x = torch.eye(dy), torch.eye(dx)
 s_y, s_x = torch.inverse(compute_autocov.compute(ky, h_value, lambda_value)), torch.inverse(compute_autocov.compute(kx, h_value, lambda_value))
-gen_pi_y, gen_pi_x = torch.kron(s_y, torch.inverse(p_y)), torch.kron(s_x, torch.inverse(p_x))
-
+gen_pi_y = precision_y_scale * torch.kron(s_y, torch.inverse(p_y))
+gen_pi_x = precision_x_scale * torch.kron(s_x, torch.inverse(p_x))
 # Compute the block-matrix derivative operator D
 D = compute_D.compute(kx, dx)
 
@@ -119,7 +163,7 @@ for i, obs in tqdm(enumerate(y)):
     free_action += vfe
 
     if i % 10 == 0:
-        print('\nFree Action=%.2f, VFE: %.2f' % (free_action, vfe))
+        logger.info('Free Action=%.2f, VFE: %.2f', free_action, vfe)
 
     # store the current gen_y, gen_y_hat and gen_mu for plotting purposes
     gen_sensations.append(gen_y.data)
@@ -135,12 +179,44 @@ gen_predictions = np.stack([t.detach().cpu().numpy() for t in gen_predictions])
 x = np.stack([t.detach().cpu().numpy() for t in x])
 y = np.stack([t.detach().cpu().numpy() for t in y])
 
+def true_lv_velocity(x, a=0.7, b=0.5, c=0.3, e=0.2):
+    """
+    Exact instantaneous velocity of the true LV generative process,
+    evaluated at each ground-truth point x. Only valid here because
+    we know the true GP's parameters -- won't generalize to real IMU data.
+    """
+    x1, x2 = x[:, 0], x[:, 1]
+    dx1 = a * x1 - b * x1 * x2
+    dx2 = -c * x2 + e * x1 * x2
+    return np.stack([dx1, dx2], axis=1)
+
+def finite_diff_velocity(x, dt):
+    """
+    Fallback: central-difference estimate of velocity from position alone.
+    This is what you'd have to use on real pen data without an
+    independent ground-truth reference.
+    """
+    return np.gradient(x, dt, axis=0)
+
+# --- ground truth velocity (pick one; they should closely agree for this Euler-built GP) ---
+v_true = true_lv_velocity(x)          # analytic, exact
+# v_true = finite_diff_velocity(x, dt)  # alternative, more "honest" to what you'd have on real data
+
+# --- model's velocity belief ---
+# gen_x_estimates has shape (N, kx, dx); index 1 is mu_x_dot. Requires kx >= 2.
+v_estimates = gen_x_estimates[:, 1, :]
+
+mse_velocity = np.mean((v_true - v_estimates) ** 2)
+print('Final Velocity MSE=%.4f' % mse_velocity)
+# --- persist alongside the existing snapshot ---
+snapshot['mse_velocity'] = float(mse_velocity)
+
 
 # Evaluate the performance through MSE and Free Action
 # gen_x_estimates[:,0,:] holds all the estimates for x (i.e., mu_x) ignoring mu_x_dot, mu_x_dotdot, etc.
 x_estimates = gen_x_estimates[:, 0, :]
 mse = np.mean((x - x_estimates) ** 2)
-print('Final Free Action=%.2f , Final MSE=%.2f' % (free_action, mse))
+logger.info('Final Free Action=%.2f , Final MSE=%.2f', free_action, mse)
 
 # Get the current date and time to be used in naming the result folder
 now = datetime.now()
@@ -166,3 +242,9 @@ snapshot['mse'] = float(mse)
 # Save the snapshot
 with open(os.path.join(directory_name, 'snapshot.yaml'), 'w') as file:
     yaml.safe_dump(snapshot, file)
+
+# Copy the run log into the results directory too, so it travels with the
+# plots and snapshot for this run. The original file at log_file_path is
+# left in place.
+shutil.copy(log_file_path, os.path.join(directory_name, os.path.basename(log_file_path)))
+logger.info("Run log also saved to: %s", os.path.abspath(os.path.join(directory_name, os.path.basename(log_file_path))))

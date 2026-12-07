@@ -1,0 +1,98 @@
+{
+  "model": "two-tier Lotka-Volterra with latent oscillator (main_week2.py)",
+  "metric": "state_mse",
+  "metric_direction": "lower_is_better",
+  "metric_definition": "Mean squared error over prey and predator state estimates, averaged across both dimensions",
+  "channel_metrics": {
+    "x1": "prey MSE, RMSE, and correlation distance",
+    "x2": "predator MSE, RMSE, and correlation distance"
+  },
+  "correlation_distance_definition": "Per-channel Pearson correlation distance (1 - Pearson r) between inferred state estimates and observed states, averaged over the two channels",
+  "noise_parameter": "Independent white-noise sigma for each observed state channel",
+  "time_varying_noise": false,
+  "noise_temporal_profile": "constant sigma over time",
+  "failed_trial_handling": "Failed or non-finite model runs are recorded and excluded from metric aggregates; cells with no valid trials have NaN metrics",
+  "precision_parameter": "shared multiplier for observation, level-1 state, and level-2 state precision matrices",
+  "baseline_noise_x1_sigma": 0.2,
+  "baseline_noise_x2_sigma": 0.2,
+  "baseline_noise_sigma": 0.2,
+  "baseline_precision_scale": 1.0,
+  "baseline_metric_mean": 0.10741519583219171,
+  "baseline_metric_std": 0.002232420984036562,
+  "baseline_correlation_distance_mean": 0.020724468055937435,
+  "noise_x1_values": [
+    0.1,
+    0.2,
+    0.5
+  ],
+  "noise_x2_values": [
+    0.1,
+    0.2,
+    0.5
+  ],
+  "precision_values": [
+    1.0,
+    1.5,
+    2.0,
+    3.5
+  ],
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "repeats": 3,
+  "max_observations": null,
+  "model_config": {
+    "seed": 42,
+    "dt_sim": 0.02,
+    "observation_dt": 0.2,
+    "oscillator_periods": 2,
+    "alpha0": 0.7,
+    "beta": 0.5,
+    "gamma_lv": 0.3,
+    "alpha_amplitude": 0.01,
+    "omega": 0.0458,
+    "observation_noise": {
+      "mean": 0.0,
+      "sigma": 0.2,
+      "type": "white"
+    },
+    "latent_oscillator_noise_sigma": 0.1,
+    "lambda_value": 4.0,
+    "h_value": 0.0,
+    "precision_scale": 1.0,
+    "precision_diagonal": {
+      "observation": [
+        1.0,
+        0.1
+      ],
+      "level1_state": [
+        1.0,
+        2.0
+      ],
+      "level2_state": [
+        0.1,
+        1.0
+      ]
+    },
+    "inference_steps": 50,
+    "sweep": {
+      "observation_noise_sigma": [
+        0.1,
+        0.2,
+        0.4,
+        0.8
+      ],
+      "shared_precision_scale": [
+        0.25,
+        0.5,
+        1.0,
+        2.0,
+        4.0
+      ],
+      "repeats": 3
+    }
+  },
+  "created_utc": "2026-10-07T08:18:59.764584+00:00"
+}
